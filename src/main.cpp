@@ -1,0 +1,206 @@
+// Journey partner beacon: an Apple iBeacon advertising the app's one UUID with
+// a major/minor per unit. The app (not this board) decides whether to notify.
+//
+// Serial (115200): show | set major N | set minor N | set power DBM | set kind shop|car | reset
+// BOOT button: next TX power level; the LED then blinks the level number (1-5).
+#include <Arduino.h>
+#include <NimBLEDevice.h>
+#include <Preferences.h>
+
+// The Journey app listens for this UUID only. Never change it on a deployed unit.
+static const uint8_t kUuid[16] = {0xBF, 0xCE, 0xF9, 0x34, 0x17, 0xAC, 0x43, 0x6D,
+                                  0xAA, 0x93, 0x85, 0x3E, 0x92, 0x6C, 0x39, 0x84};
+static const char *kUuidText = "BFCEF934-17AC-436D-AA93-853E926C3984";
+
+// TX power levels the button cycles through (dBm).
+static const int8_t kLevels[] = {-20, -12, -6, 0, 9};
+static const int kLevelCount = sizeof(kLevels) / sizeof(kLevels[0]);
+
+#ifndef BUTTON_PIN
+#define BUTTON_PIN 9
+#endif
+#ifndef LED_PIN
+#define LED_PIN -1
+#endif
+#ifndef LED_ACTIVE_LOW
+#define LED_ACTIVE_LOW 0
+#endif
+
+struct Settings {
+  uint16_t major = 1;
+  uint16_t minor = 1;
+  int8_t power = -6;   // dBm
+  bool car = false;    // car units default to a short range
+};
+
+static Settings cfg;
+static Preferences prefs;
+
+static void load() {
+  prefs.begin("beacon", true);
+  cfg.major = prefs.getUShort("major", 1);
+  cfg.minor = prefs.getUShort("minor", 1);
+  cfg.car = prefs.getBool("car", false);
+  cfg.power = prefs.getChar("power", cfg.car ? -20 : -6);
+  prefs.end();
+}
+
+static void save() {
+  prefs.begin("beacon", false);
+  prefs.putUShort("major", cfg.major);
+  prefs.putUShort("minor", cfg.minor);
+  prefs.putBool("car", cfg.car);
+  prefs.putChar("power", cfg.power);
+  prefs.end();
+}
+
+static void led(bool on) {
+  if (LED_PIN < 0) return;
+  digitalWrite(LED_PIN, (on ^ (LED_ACTIVE_LOW != 0)) ? HIGH : LOW);
+}
+
+static void blink(int times) {
+  for (int i = 0; i < times; i++) {
+    led(true);
+    delay(180);
+    led(false);
+    delay(220);
+  }
+}
+
+// RSSI a phone sees at 1 m; apps use it to guess distance. A rough rule for
+// small ESP32 boards: about 41 dB under the TX power.
+static int8_t measuredPower() { return (int8_t)(cfg.power - 41); }
+
+// Manufacturer data of an iBeacon: Apple id (0x004C, little endian), type 0x02,
+// length 0x15, UUID, major and minor (big endian), measured power.
+static std::string iBeaconData() {
+  std::string d;
+  d += (char)0x4C;
+  d += (char)0x00;
+  d += (char)0x02;
+  d += (char)0x15;
+  d.append((const char *)kUuid, sizeof(kUuid));
+  d += (char)(cfg.major >> 8);
+  d += (char)(cfg.major & 0xFF);
+  d += (char)(cfg.minor >> 8);
+  d += (char)(cfg.minor & 0xFF);
+  d += (char)measuredPower();
+  return d;
+}
+
+static void advertise() {
+  NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
+  adv->stop();
+  NimBLEDevice::setPower(cfg.power);
+  NimBLEAdvertisementData data;
+  data.setFlags(0x04);  // BR/EDR not supported (BLE only)
+  data.setManufacturerData(iBeaconData());
+  adv->setAdvertisementData(data);
+  adv->setMinInterval(160);  // 100 ms (units of 0.625 ms)
+  adv->setMaxInterval(160);
+  adv->start();
+}
+
+static void show() {
+  Serial.printf("uuid=%s major=%u minor=%u kind=%s power=%ddBm measured=%d\n", kUuidText, cfg.major,
+                cfg.minor, cfg.car ? "car" : "shop", cfg.power, measuredPower());
+}
+
+static int levelIndex() {
+  for (int i = 0; i < kLevelCount; i++)
+    if (kLevels[i] == cfg.power) return i;
+  return -1;
+}
+
+static void command(String line) {
+  line.trim();
+  if (line == "show") {
+    show();
+    return;
+  }
+  if (line == "reset") {
+    cfg = Settings();
+    save();
+    advertise();
+    show();
+    return;
+  }
+  int sp = line.indexOf(' ', 4);
+  if (!line.startsWith("set ") || sp < 0) {
+    Serial.println("commands: show | set major N | set minor N | set power -20|-12|-6|0|9 | set kind shop|car | reset");
+    return;
+  }
+  String key = line.substring(4, sp), val = line.substring(sp + 1);
+  val.trim();
+  if (key == "major" || key == "minor") {
+    long n = val.toInt();
+    if (n < 0 || n > 65535 || (n == 0 && val != "0")) {
+      Serial.println("error: 0-65535");
+      return;
+    }
+    (key == "major" ? cfg.major : cfg.minor) = (uint16_t)n;
+  } else if (key == "power") {
+    long n = val.toInt();
+    bool ok = false;
+    for (int i = 0; i < kLevelCount; i++) ok |= (kLevels[i] == n);
+    if (!ok) {
+      Serial.println("error: power is one of -20 -12 -6 0 9");
+      return;
+    }
+    cfg.power = (int8_t)n;
+  } else if (key == "kind") {
+    if (val != "shop" && val != "car") {
+      Serial.println("error: kind is shop or car");
+      return;
+    }
+    cfg.car = val == "car";
+  } else {
+    Serial.println("error: unknown setting");
+    return;
+  }
+  save();
+  advertise();
+  show();
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  if (LED_PIN >= 0) pinMode(LED_PIN, OUTPUT);
+  led(false);
+  load();
+  NimBLEDevice::init("Journey");
+  advertise();
+  delay(300);
+  show();
+  blink(levelIndex() + 1);
+}
+
+void loop() {
+  static String buf;
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    if (c == '\n' || c == '\r') {
+      if (buf.length()) command(buf);
+      buf = "";
+    } else if (buf.length() < 64) {
+      buf += c;
+    }
+  }
+  // BOOT button: next power level (debounced, on release).
+  static bool wasDown = false;
+  static uint32_t downAt = 0;
+  bool down = digitalRead(BUTTON_PIN) == LOW;
+  if (down && !wasDown) downAt = millis();
+  if (!down && wasDown && millis() - downAt > 40) {
+    int i = (levelIndex() + 1) % kLevelCount;
+    cfg.power = kLevels[i];
+    save();
+    advertise();
+    show();
+    blink(i + 1);
+  }
+  wasDown = down;
+  delay(10);
+}
