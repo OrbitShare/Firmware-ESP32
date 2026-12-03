@@ -48,11 +48,14 @@ void img(int x, int y, int w, int h, const uint16_t *data) {
   tft.pushImage(x, y, w, h, (const lgfx::rgb565_t *)data);
 }
 
+// The bunny waving its flag: frames 0-3 played back and forth.
+const uint16_t *const kBunny[] = {i_bunny0, i_bunny1, i_bunny2, i_bunny3};
+const int kBunnyW = i_bunny0_w, kBunnyH = i_bunny0_h;
+
 // The bunny over the rings: skip the transparent key pixels by hand.
-void bunnyInto(LGFX_Sprite &s, int x0, int y0) {
-  const uint16_t *p = i_bunny;
-  for (int y = 0; y < i_bunny_h; y++)
-    for (int x = 0; x < i_bunny_w; x++, p++)
+void bunnyInto(LGFX_Sprite &s, int x0, int y0, const uint16_t *p) {
+  for (int y = 0; y < kBunnyH; y++)
+    for (int x = 0; x < kBunnyW; x++, p++)
       if (*p != ASSET_KEY) s.writePixel(x0 + x, y0 + y, *p);
 }
 
@@ -65,8 +68,8 @@ void drawFrame() {
   img(kLeftX + 14, 178, t_live_w, t_live_h, t_live);
 }
 
-// The link the phone camera opens in the app: the same links the BOF prints
-// on counter stickers (partnerQrLink / visit QR).
+// The same links the BOF prints on stickers (visitQrLink / partnerQrLink):
+// https, so a phone camera opens the app, or the store when it has no app.
 void drawQr(bool car, const char *code) {
   tft.fillRect(kQrX - 4, kQrY - 2, kQrBox + 8, 178, kCard);
   if (!code[0]) {
@@ -74,7 +77,7 @@ void drawQr(bool car, const char *code) {
     img(kRightMid - t_nocode_w / 2, kQrY + kQrBox / 2 - 10, t_nocode_w, t_nocode_h, t_nocode);
   } else {
     char link[64];
-    snprintf(link, sizeof link, "jernun://app/%s/%s", car ? "partner" : "visit", code);
+    snprintf(link, sizeof link, "https://journey.orbitshare.co/%s/%s", car ? "partner" : "visit", code);
     tft.fillRoundRect(kQrX, kQrY, kQrBox, kQrBox, 10, kCard);
     tft.drawRoundRect(kQrX, kQrY, kQrBox, kQrBox, 10, kLine);
     // Quiet zone of ~8 px inside the box.
@@ -127,8 +130,11 @@ void drawWave(uint32_t now, int level, int levels) {
     wave.drawCircle(cx, cy, r, c);
     wave.drawCircle(cx, cy, r + 1, c);
   }
+  // 0 1 2 3 2 1 0 ...: one step every 160 ms.
+  static const uint8_t kSwing[] = {0, 1, 2, 3, 2, 1};
+  const uint16_t *frame = kBunny[kSwing[(now / 160) % 6]];
   wave.startWrite();
-  bunnyInto(wave, cx - i_bunny_w / 2, cy - i_bunny_h / 2);
+  bunnyInto(wave, cx - kBunnyW / 2, cy - kBunnyH / 2, frame);
   wave.endWrite();
   wave.pushSprite(kWaveX, kWaveY);
   // The "live" dot blinks once a second.
