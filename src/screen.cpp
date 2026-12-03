@@ -7,7 +7,7 @@
 //  │                     │  QR  │       │
 //  │ ● กำลังส่งสัญญาณ      └──────┘       │
 //  │ ▂▃▅▆▇ -6 dBm      สแกนเช็คอินร้านนี้ │
-//  └                       MOD13         ┘
+//  └                       MOD13         ┘  (cars: no caption, bigger QR)
 #if HAS_DISPLAY && !SCREEN_TEST
 #include "screen.h"
 
@@ -35,8 +35,7 @@ const uint16_t kLine = rgb(226, 232, 242);
 // Layout (landscape 320x240, card 8..312 x 8..232).
 const int kWaveX = 14, kWaveY = 56, kWaveW = 146, kWaveH = 118;
 const int kLeftX = 22;
-const int kQrBox = 128, kQrX = 172, kQrY = 54;  // white box the QR sits in
-const int kRightMid = kQrX + kQrBox / 2;
+const int kRightMid = 236;  // centre of the QR column
 
 ScreenState shown;
 bool hasShown = false;
@@ -68,35 +67,29 @@ void drawFrame() {
   img(kLeftX + 14, 178, t_live_w, t_live_h, t_live);
 }
 
-// The same links the BOF prints on stickers (visitQrLink / partnerQrLink):
+// Right column: the QR in a white box, then (shops only) a caption, then the
+// partner code. Cars have no caption, so their QR is bigger and fills it.
+// Links are the ones the BOF prints on stickers (visitQrLink / partnerQrLink):
 // https, so a phone camera opens the app, or the store when it has no app.
-void drawQr(bool car, const char *code) {
-  tft.fillRect(kQrX - 4, kQrY - 2, kQrBox + 8, 178, kCard);
+void drawRight(bool car, const char *code) {
+  tft.fillRect(kRightMid - 76, 52, 152, 178, kCard);
+  const int box = car ? 146 : 128;
+  const int x = kRightMid - box / 2, y = car ? 56 : 54;
+  tft.drawRoundRect(x, y, box, box, 10, kLine);
   if (!code[0]) {
-    tft.drawRoundRect(kQrX, kQrY, kQrBox, kQrBox, 10, kLine);
-    img(kRightMid - t_nocode_w / 2, kQrY + kQrBox / 2 - 10, t_nocode_w, t_nocode_h, t_nocode);
+    img(kRightMid - t_nocode_w / 2, y + box / 2 - 10, t_nocode_w, t_nocode_h, t_nocode);
   } else {
     char link[64];
     snprintf(link, sizeof link, "https://journey.orbitshare.co/%s/%s", car ? "partner" : "visit", code);
-    tft.fillRoundRect(kQrX, kQrY, kQrBox, kQrBox, 10, kCard);
-    tft.drawRoundRect(kQrX, kQrY, kQrBox, kQrBox, 10, kLine);
-    // Quiet zone of ~8 px inside the box.
-    tft.qrcode(link, kQrX + 8, kQrY + 8, kQrBox - 16, 2);
+    tft.qrcode(link, x + 8, y + 8, box - 16, 2);  // ~8 px quiet zone
   }
-  // Cars show no caption under the QR (the user's call); shops keep theirs.
   if (!car)
-    img(kRightMid - t_scan_shop_w / 2, kQrY + kQrBox + 2, t_scan_shop_w, t_scan_shop_h, t_scan_shop);
-}
-
-// Only the partner code: the beacon's major-minor stays in the serial `show`
-// (it confused people on screen).
-void drawId(const char *code) {
-  tft.fillRect(kQrX - 4, 206, kQrBox + 8, 20, kCard);
+    img(kRightMid - t_scan_shop_w / 2, y + box + 2, t_scan_shop_w, t_scan_shop_h, t_scan_shop);
   if (!code[0]) return;
-  tft.setFont(&fonts::FreeSansBold9pt7b);
-  tft.setTextColor(kMuted, kCard);
+  tft.setFont(car ? &fonts::FreeSansBold12pt7b : &fonts::FreeSansBold9pt7b);
+  tft.setTextColor(car ? kNavy : kMuted, kCard);
   tft.setTextDatum(lgfx::top_center);
-  tft.drawString(code, kRightMid, 208);
+  tft.drawString(code, kRightMid, car ? y + box + 6 : 208);
   tft.setTextDatum(lgfx::top_left);
 }
 
@@ -142,8 +135,7 @@ void screenBegin() {
 void screenShow(const ScreenState &s) {
   bool codeChanged = !hasShown || strcmp(s.code, shown.code) != 0;
   bool qr = codeChanged || s.car != shown.car;
-  if (qr) drawQr(s.car, s.code);  // also clears the id line under it
-  if (qr) drawId(s.code);
+  if (qr) drawRight(s.car, s.code);
   if (!hasShown || s.level != shown.level || s.dbm != shown.dbm) drawPower(s.level, s.levels, s.dbm);
   shown = s;
   hasShown = true;
