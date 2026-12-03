@@ -86,7 +86,7 @@ void drawRight(bool car, const char *code) {
   if (!car)
     img(kRightMid - t_scan_shop_w / 2, y + box + 2, t_scan_shop_w, t_scan_shop_h, t_scan_shop);
   if (!code[0]) return;
-  tft.setFont(car ? &fonts::FreeSansBold12pt7b : &fonts::FreeSansBold9pt7b);
+  tft.setFont(&fonts::FreeSans9pt7b);
   tft.setTextColor(car ? kNavy : kMuted, kCard);
   tft.setTextDatum(lgfx::top_center);
   tft.drawString(code, kRightMid, car ? y + box + 6 : 208);
