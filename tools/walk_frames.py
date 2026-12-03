@@ -1,22 +1,19 @@
 """Cut the walk-cycle sheet (assets/bunny_walk.png, 6 frames on flat blue)
 into RGBA frames on one canvas: feet on one baseline and the body (not the
 swinging flag) in the same place, so the walk does not jitter and a mirrored
-frame turns on the spot. Also makes the "waving the flag" frames from the
-first walk frame by turning its flag about the hand."""
+frame turns on the spot. assets/bunny_front.png (4 frames, same flat blue)
+is the bunny facing the viewer, waving its flag."""
 import os
-from PIL import Image, ImageDraw
+from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Frame 1 in sheet pixels: the flag and the top of its pole, and the hand.
-FLAG_CUT = [(260, 296), (334, 296), (334, 386), (266, 386), (260, 372)]
-FLAG_PIVOT = (258, 386)
 # Body centre = left edge of the frame (the backpack) + this many sheet px.
 BODY_FROM_LEFT = 70
 
 
-def _keyed():
-    src = Image.open(os.path.join(ROOT, 'assets', 'bunny_walk.png')).convert('RGB')
+def _keyed(name='bunny_walk.png'):
+    src = Image.open(os.path.join(ROOT, 'assets', name)).convert('RGB')
     w, h = src.size
     px = src.load()
     rgba = Image.new('RGBA', (w, h))
@@ -51,48 +48,54 @@ def _runs(rgba):
     return runs
 
 
-def frames(height, wave_angles=(10, 3, -4, -10)):
-    """(walk frames, wave frames), all the same size, scaled to `height`."""
-    rgba = _keyed()
-    runs = _runs(rgba)
-    pieces = [rgba.crop((a, 0, b, rgba.height)) for a, b in runs]
+def _legs_centre(piece):
+    """x of the middle of the feet (bottom fifth), in the piece's pixels."""
+    bx = piece.getbbox()
+    alpha = piece.getchannel('A')
+    xs = [x for y in range(bx[3] - (bx[3] - bx[1]) // 5, bx[3], 2)
+          for x in range(bx[0], bx[2]) if alpha.getpixel((x, y)) > 128]
+    return sum(xs) / len(xs)
 
-    # Waving: frame 1 with its flag turned, cut with frame 1's own box.
-    mask = Image.new('L', rgba.size, 0)
-    ImageDraw.Draw(mask).polygon(FLAG_CUT, fill=255)
-    flag = Image.new('RGBA', rgba.size, (0, 0, 0, 0))
-    flag.paste(rgba, (0, 0), mask)
-    body = rgba.copy()
-    body.paste((0, 0, 0, 0), (0, 0), mask)
-    a, b = runs[0]
-    waves = []
-    for ang in wave_angles:
-        im = body.copy()
-        im.alpha_composite(flag.rotate(ang, resample=Image.BICUBIC, center=FLAG_PIVOT))
-        waves.append(im.crop((a - 30, 0, b + 30, rgba.height)))
 
-    allp = pieces + waves
-    boxes = [p.getbbox() for p in allp]
-    top = min(bx[1] for bx in boxes)
-    bottom = max(bx[3] for bx in boxes)
-    # Anchor each piece on its body centre; the canvas is symmetric about it.
-    anchors = [bx[0] + BODY_FROM_LEFT for bx in boxes]
-    half = max(max(ax - bx[0], bx[2] - ax) for ax, bx in zip(anchors, boxes))
-    width = 2 * half
-    canvas_h = bottom - top
-    scale = height / canvas_h
-    size = (max(1, round(width * scale)), height)
+def _place(pieces, anchors, height):
+    """Scale a set to `height` (ears to feet); return (images, anchor x)."""
+    boxes = [p.getbbox() for p in pieces]
+    top = min(b[1] for b in boxes)
+    bottom = max(b[3] for b in boxes)
+    scale = height / (bottom - top)
     out = []
-    for p, bx, ax in zip(allp, boxes, anchors):
-        c = Image.new('RGBA', (width, canvas_h), (0, 0, 0, 0))
-        piece = p.crop((bx[0], top, bx[2], bottom))
-        c.paste(piece, (half - (ax - bx[0]), 0), piece)
-        out.append(c.resize(size, Image.LANCZOS))
-    return out[:len(pieces)], out[len(pieces):]
+    for p, b, ax in zip(pieces, boxes, anchors):
+        crop = p.crop((b[0], top, b[2], bottom))
+        img = crop.resize((max(1, round(crop.width * scale)), height), Image.LANCZOS)
+        out.append((img, (ax - b[0]) * scale))
+    return out
+
+
+def frames(height):
+    """(walk frames, front-facing wave frames): one canvas size, body centre
+    in the middle, scaled so ears-to-feet is `height`."""
+    walk = _keyed('bunny_walk.png')
+    walk_pieces = [walk.crop((a, 0, b, walk.height)) for a, b in _runs(walk)]
+    walk_anchor = [p.getbbox()[0] + BODY_FROM_LEFT for p in walk_pieces]
+    front = _keyed('bunny_front.png')
+    front_pieces = [front.crop((a, 0, b, front.height)) for a, b in _runs(front)]
+    # Front view: the body is centred on the feet.
+    front_anchor = [_legs_centre(p) for p in front_pieces]
+
+    placed = _place(walk_pieces, walk_anchor, height) + _place(front_pieces, front_anchor, height)
+    half = max(max(ax, img.width - ax) for img, ax in placed)
+    width = int(2 * half + 1)
+    out = []
+    for img, ax in placed:
+        c = Image.new('RGBA', (width, height), (0, 0, 0, 0))
+        c.paste(img, (round(width / 2 - ax), 0), img)
+        out.append(c)
+    n = len(walk_pieces)
+    return out[:n], out[n:]
 
 
 if __name__ == '__main__':
-    walk, wave = frames(76)
+    walk, wave = frames(85)
     print(len(walk), len(wave), walk[0].size)
     sp = os.environ.get('PREVIEW')
     if sp:

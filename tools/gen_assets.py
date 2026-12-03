@@ -49,7 +49,7 @@ def bunny(name, size):
     return name, img, True
 
 
-WALK, WAVE = walk_frames(76)
+WALK, WAVE = walk_frames(85)
 
 ITEMS = [
     text('t_partner', 'พาร์ทเนอร์', 26, PINK),

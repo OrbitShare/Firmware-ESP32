@@ -47,8 +47,9 @@ void img(int x, int y, int w, int h, const uint16_t *data) {
   tft.pushImage(x, y, w, h, (const lgfx::rgb565_t *)data);
 }
 
-// The walking bunny: 6 walk frames and 4 flag-waving frames, all facing
-// right on one canvas (body centred); drawn mirrored to face left.
+// The walking bunny (85 px tall): 6 walk frames facing right, drawn mirrored
+// to face left, and 4 frames facing the viewer, waving the flag. One canvas,
+// body centred, so switching between them does not jump.
 const uint16_t *const kWalk[] = {i_walk0, i_walk1, i_walk2, i_walk3, i_walk4, i_walk5};
 const uint16_t *const kFlag[] = {i_flag0, i_flag1, i_flag2, i_flag3};
 const int kWalkW = i_walk0_w, kWalkH = i_walk0_h;
@@ -164,7 +165,8 @@ void drawWave(uint32_t now) {
 
   wave.fillScreen(kCard);
   wave.startWrite();
-  walkerInto(wave, (int)(x + 0.5f), kWaveH - kWalkH - 6, frame, dir < 0);
+  // The wave frames face the viewer, so they are never mirrored.
+  walkerInto(wave, (int)(x + 0.5f), kWaveH - kWalkH - 6, frame, act != Act::Wave && dir < 0);
   wave.endWrite();
   wave.pushSprite(kWaveX, kWaveY);
   // The "live" dot blinks once a second.
