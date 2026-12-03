@@ -33,7 +33,11 @@ const uint16_t kMuted = rgb(120, 130, 155);
 const uint16_t kLine = rgb(226, 232, 242);
 
 // Layout (landscape 320x240, card 8..312 x 8..232).
+#if SCREEN_CAR
+const int kWaveX = 14, kWaveY = 54, kWaveW = 146, kWaveH = 122;
+#else
 const int kWaveX = 14, kWaveY = 56, kWaveW = 146, kWaveH = 118;
+#endif
 const int kLeftX = 22;
 const int kRightMid = 236;  // centre of the QR column
 
@@ -56,10 +60,13 @@ const int kWalkW = i_walk0_w, kWalkH = i_walk0_h;
 
 // Draw a frame, skipping the transparent key pixels; `flip` mirrors it.
 // Pixels outside the sprite are clipped, so the empty canvas edges may hang over.
+void keyedInto(LGFX_Sprite &s, int x0, int y0, int w, int h, const uint16_t *p, bool flip) {
+  for (int y = 0; y < h; y++)
+    for (int x = 0; x < w; x++, p++)
+      if (*p != ASSET_KEY) s.writePixel(x0 + (flip ? w - 1 - x : x), y0 + y, *p);
+}
 void walkerInto(LGFX_Sprite &s, int x0, int y0, const uint16_t *p, bool flip) {
-  for (int y = 0; y < kWalkH; y++)
-    for (int x = 0; x < kWalkW; x++, p++)
-      if (*p != ASSET_KEY) s.writePixel(x0 + (flip ? kWalkW - 1 - x : x), y0 + y, *p);
+  keyedInto(s, x0, y0, kWalkW, kWalkH, p, flip);
 }
 
 void drawFrame() {
@@ -113,6 +120,67 @@ void drawPower(int level, int levels, int8_t dbm) {
   tft.printf("%d dBm", dbm);
 }
 
+#if SCREEN_CAR
+// Backup scene (env cyd-car): the bunny pokes out of the van's sunroof and
+// waves at the viewer while the van drives right along a road that never ends.
+const uint16_t *const kCar[] = {i_car0, i_car1, i_car2, i_car3};
+const uint16_t *const kWheel[] = {i_wheel0, i_wheel1, i_wheel2, i_wheel3};
+const uint16_t kRoad = rgb(196, 202, 214);
+const uint16_t kHill = rgb(222, 243, 226);
+const uint16_t kLeaf = rgb(150, 206, 146);
+const uint16_t kTrunk = rgb(176, 132, 96);
+const uint16_t kCloud = rgb(228, 240, 252);
+
+// x of a thing scrolling left at `speed` px/s, wrapping every `period` px.
+int scroll(uint32_t now, float speed, int period, int offset) {
+  int x = offset - (int)(now * speed / 1000.0f) % period;
+  return x < -period / 2 ? x + period : x;
+}
+
+void drawWave(uint32_t now) {
+  const int roadTop = kWaveH - 12;
+  wave.fillScreen(kCard);
+  wave.startWrite();
+  // Far away: clouds and hills drift slowly.
+  for (int i = 0; i < 2; i++) {
+    int x = scroll(now, 6, 200, 30 + i * 100);
+    int y = 14 + i * 16;
+    wave.fillCircle(x, y, 7, kCloud);
+    wave.fillCircle(x + 9, y - 3, 9, kCloud);
+    wave.fillCircle(x + 19, y, 7, kCloud);
+  }
+  for (int i = 0; i < 3; i++) {
+    int x = scroll(now, 12, 210, 20 + i * 70);
+    wave.fillCircle(x, roadTop + 26, 40, kHill);
+  }
+  // Roadside trees pass by.
+  for (int i = 0; i < 3; i++) {
+    int x = scroll(now, 34, 180, 10 + i * 60);
+    wave.fillRect(x - 1, roadTop - 10, 3, 10, kTrunk);
+    wave.fillCircle(x, roadTop - 14, 7, kLeaf);
+  }
+  // The road, its middle line rushing by.
+  wave.fillRect(0, roadTop, kWaveW, kWaveH - roadTop, kRoad);
+  for (int i = 0; i < 6; i++) {
+    int x = scroll(now, 70, 168, i * 28);
+    wave.fillRect(x, roadTop + 5, 14, 2, kCard);
+  }
+  // The van bobs a little and its wheels turn.
+  static const uint8_t kSwing[] = {0, 1, 2, 3, 2, 1};
+  const uint16_t *car = kCar[kSwing[(now / 150) % 6]];
+  const int cx = (kWaveW - i_car0_w) / 2;
+  const int cy = roadTop + 1 - (i_wheel_at[0][1] + i_wheel0_h / 2);
+  const int bob = (now / 180) % 2;
+  keyedInto(wave, cx, cy - bob, i_car0_w, i_car0_h, car, false);
+  const uint16_t *wheel = kWheel[(now / 45) % 4];
+  for (auto &at : i_wheel_at)
+    keyedInto(wave, cx + at[0] - i_wheel0_w / 2, cy + at[1] - i_wheel0_h / 2, i_wheel0_w, i_wheel0_h,
+              wheel, false);
+  wave.endWrite();
+  wave.pushSprite(kWaveX, kWaveY);
+  tft.fillCircle(kLeftX + 5, 188, 5, (now / 500) % 2 ? kTeal : kCard);
+}
+#else
 // The bunny's little routine: walk to the middle, wave the flag, walk on
 // to the edge, stop, turn round, and the same the other way.
 enum class Act { Walk, Wave, Rest };
@@ -172,6 +240,7 @@ void drawWave(uint32_t now) {
   // The "live" dot blinks once a second.
   tft.fillCircle(kLeftX + 5, 188, 5, (now / 500) % 2 ? kTeal : kCard);
 }
+#endif  // SCREEN_CAR
 
 }  // namespace
 
