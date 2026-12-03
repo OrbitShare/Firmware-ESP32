@@ -7,7 +7,7 @@
 //  │                     │  QR  │       │
 //  │ ● กำลังส่งสัญญาณ      └──────┘       │
 //  │ ▂▃▅▆▇ -6 dBm      สแกนเช็คอินร้านนี้ │
-//  └                    TEST01 · 1-1    ┘
+//  └                       MOD13         ┘
 #if HAS_DISPLAY && !SCREEN_TEST
 #include "screen.h"
 
@@ -89,17 +89,15 @@ void drawQr(bool car, const char *code) {
     img(kRightMid - t_scan_shop_w / 2, kQrY + kQrBox + 2, t_scan_shop_w, t_scan_shop_h, t_scan_shop);
 }
 
-void drawId(const char *code, uint16_t major, uint16_t minor) {
+// Only the partner code: the beacon's major-minor stays in the serial `show`
+// (it confused people on screen).
+void drawId(const char *code) {
   tft.fillRect(kQrX - 4, 206, kQrBox + 8, 20, kCard);
-  char line[40];
-  if (code[0])
-    snprintf(line, sizeof line, "%s  %u-%u", code, major, minor);
-  else
-    snprintf(line, sizeof line, "%u-%u", major, minor);
+  if (!code[0]) return;
   tft.setFont(&fonts::FreeSansBold9pt7b);
   tft.setTextColor(kMuted, kCard);
   tft.setTextDatum(lgfx::top_center);
-  tft.drawString(line, kRightMid, 208);
+  tft.drawString(code, kRightMid, 208);
   tft.setTextDatum(lgfx::top_left);
 }
 
@@ -146,7 +144,7 @@ void screenShow(const ScreenState &s) {
   bool codeChanged = !hasShown || strcmp(s.code, shown.code) != 0;
   bool qr = codeChanged || s.car != shown.car;
   if (qr) drawQr(s.car, s.code);  // also clears the id line under it
-  if (qr || s.major != shown.major || s.minor != shown.minor) drawId(s.code, s.major, s.minor);
+  if (qr) drawId(s.code);
   if (!hasShown || s.level != shown.level || s.dbm != shown.dbm) drawPower(s.level, s.levels, s.dbm);
   shown = s;
   hasShown = true;
