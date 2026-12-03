@@ -3,7 +3,7 @@
 // images from tools/gen_assets.py because the display library has no Thai font.
 //
 //  ┌ พาร์ทเนอร์                 Journey ┐
-//  │  (bunny + rings)    ┌──────┐       │
+//  │  (bunny + flag)     ┌──────┐       │
 //  │                     │  QR  │       │
 //  │ ● กำลังส่งสัญญาณ      └──────┘       │
 //  │ ▂▃▅▆▇ -6 dBm      สแกนเช็คอินร้านนี้ │
@@ -19,7 +19,7 @@
 namespace {
 
 CydPanel tft;
-LGFX_Sprite wave(&tft);  // bunny + rings, redrawn for the animation
+LGFX_Sprite wave(&tft);  // the waving bunny, redrawn each frame
 
 constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) {
   return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
@@ -52,7 +52,7 @@ void img(int x, int y, int w, int h, const uint16_t *data) {
 const uint16_t *const kBunny[] = {i_bunny0, i_bunny1, i_bunny2, i_bunny3};
 const int kBunnyW = i_bunny0_w, kBunnyH = i_bunny0_h;
 
-// The bunny over the rings: skip the transparent key pixels by hand.
+// Draw the bunny: skip the transparent key pixels by hand.
 void bunnyInto(LGFX_Sprite &s, int x0, int y0, const uint16_t *p) {
   for (int y = 0; y < kBunnyH; y++)
     for (int x = 0; x < kBunnyW; x++, p++)
@@ -116,20 +116,10 @@ void drawPower(int level, int levels, int8_t dbm) {
   tft.printf("%d dBm", dbm);
 }
 
-// Rings spreading from the bunny: the signal going out. Stronger power =
-// rings reach further.
-void drawWave(uint32_t now, int level, int levels) {
+// The bunny waving its flag (no rings: they flickered behind it).
+void drawWave(uint32_t now) {
   wave.fillScreen(kCard);
   const int cx = kWaveW / 2, cy = kWaveH / 2;
-  const int minR = 34, maxR = 40 + (level + 1) * 20 / levels;
-  for (int k = 0; k < 3; k++) {
-    int r = minR + (int)((now / 22 + k * (maxR - minR) / 3) % (maxR - minR));
-    int fade = 255 * (maxR - r) / (maxR - minR);
-    uint16_t c = rgb(255 - fade * (255 - 236) / 255, 255 - fade * (255 - 106) / 255,
-                     255 - fade * (255 - 140) / 255);
-    wave.drawCircle(cx, cy, r, c);
-    wave.drawCircle(cx, cy, r + 1, c);
-  }
   // 0 1 2 3 2 1 0 ...: one step every 160 ms.
   static const uint8_t kSwing[] = {0, 1, 2, 3, 2, 1};
   const uint16_t *frame = kBunny[kSwing[(now / 160) % 6]];
@@ -166,6 +156,6 @@ void screenTick() {
   uint32_t now = millis();
   if (now - lastFrame < 40) return;  // ~25 fps
   lastFrame = now;
-  drawWave(now, shown.level, shown.levels);
+  drawWave(now);
 }
 #endif
