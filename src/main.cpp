@@ -3,6 +3,10 @@
 //
 // Serial (115200): show | set major N | set minor N | set power DBM | set kind shop|car | reset
 // BOOT button: next TX power level; the LED then blinks the level number (1-5).
+#ifndef SCREEN_TEST
+#define SCREEN_TEST 0
+#endif
+#if !SCREEN_TEST
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <Preferences.h>
@@ -221,3 +225,4 @@ void loop() {
   screenTick();
   delay(10);
 }
+#endif  // !SCREEN_TEST

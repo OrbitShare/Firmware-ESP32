@@ -1,55 +1,14 @@
 // Status screen for boards with a display (ESP32-2432S028 "CYD": 2.8" ILI9341,
 // 320x240). Built only when HAS_DISPLAY is set; Thai words are pre-rendered
 // images from tools/gen_assets.py because the display library has no Thai font.
-#if HAS_DISPLAY
+#if HAS_DISPLAY && !SCREEN_TEST
 #include "screen.h"
 
-#define LGFX_USE_V1
-#include <LovyanGFX.hpp>
+#include "cyd_panel.h"
 
 #include "screen_assets.h"
 
 namespace {
-
-class CydPanel : public lgfx::LGFX_Device {
-  lgfx::Panel_ILI9341 panel_;
-  lgfx::Bus_SPI bus_;
-  lgfx::Light_PWM light_;
-
- public:
-  CydPanel() {
-    auto b = bus_.config();
-    b.spi_host = SPI2_HOST;  // HSPI
-    b.spi_mode = 0;
-    b.freq_write = 40000000;
-    b.freq_read = 16000000;
-    b.pin_sclk = 14;
-    b.pin_mosi = 13;
-    b.pin_miso = 12;
-    b.pin_dc = 2;
-    bus_.config(b);
-    panel_.setBus(&bus_);
-
-    auto p = panel_.config();
-    p.pin_cs = 15;
-    p.pin_rst = -1;
-    p.pin_busy = -1;
-    p.panel_width = 240;
-    p.panel_height = 320;
-    p.readable = true;
-    p.bus_shared = false;
-    panel_.config(p);
-
-    auto l = light_.config();
-    l.pin_bl = 21;
-    l.invert = false;
-    l.freq = 12000;
-    l.pwm_channel = 7;
-    light_.config(l);
-    panel_.setLight(&light_);
-    setPanel(&panel_);
-  }
-};
 
 CydPanel tft;
 LGFX_Sprite wave(&tft);  // bunny + rings, redrawn for the animation
@@ -73,8 +32,18 @@ ScreenState shown;
 bool hasShown = false;
 uint32_t lastFrame = 0;
 
+// Asset pixels are plain RGB565 (high byte first in the value). A bare
+// uint16_t pointer would be read byte-swapped, which broke the pictures.
 void img(int x, int y, int w, int h, const uint16_t *data) {
-  tft.pushImage(x, y, w, h, data);
+  tft.pushImage(x, y, w, h, (const lgfx::rgb565_t *)data);
+}
+
+// The bunny over the rings: skip the transparent key pixels by hand.
+void bunnyInto(LGFX_Sprite &s, int x0, int y0) {
+  const uint16_t *p = i_bunny;
+  for (int y = 0; y < i_bunny_h; y++)
+    for (int x = 0; x < i_bunny_w; x++, p++)
+      if (*p != ASSET_KEY) s.writePixel(x0 + x, y0 + y, *p);
 }
 
 void drawFrame() {
@@ -138,8 +107,9 @@ void drawWave(uint32_t now, int level, int levels) {
     wave.drawCircle(cx, cy, r, c);
     wave.drawCircle(cx, cy, r + 1, c);
   }
-  wave.pushImage(cx - i_bunny_w / 2, cy - i_bunny_h / 2, i_bunny_w, i_bunny_h, i_bunny,
-                 (uint16_t)ASSET_KEY);
+  wave.startWrite();
+  bunnyInto(wave, cx - i_bunny_w / 2, cy - i_bunny_h / 2);
+  wave.endWrite();
   wave.pushSprite(kWaveX, kWaveY);
   // The "live" dot blinks once a second.
   tft.fillCircle(kRightX + t_live_w + 8, 78, 5, (now / 500) % 2 ? kTeal : kCard);
