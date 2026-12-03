@@ -6,8 +6,8 @@
 //  │  (bunny scene)      ┌──────┐       │
 //  │                     │  QR  │       │
 //  │ ● กำลังส่งสัญญาณ      └──────┘       │
-//  │ ▂▃▅▆▇ -6 dBm      สแกนเช็คอินร้านนี้ │
-//  └                       MOD13         ┘  (cars: no caption, bigger QR)
+//  │ ▂▃▅▆▇ -6 dBm        MOD13         │
+//  └                                     ┘  (shops and cars alike)
 #if HAS_DISPLAY && !SCREEN_TEST
 #include "screen.h"
 
@@ -79,8 +79,8 @@ void drawFrame() {
   img(kLeftX + 14, 178, t_live_w, t_live_h, t_live);
 }
 
-// Right column: the QR in a white box, then (shops only) a caption, then the
-// partner code. Cars have no caption, so their QR is bigger and fills it.
+// Right column: the QR in a white box, then the partner code under it, the
+// same for shops and cars.
 // Links are the ones the BOF prints on stickers (visitQrLink / partnerQrLink):
 // https, so a phone camera opens the app, or the store when it has no app.
 void drawRight(bool car, const char *code) {
@@ -88,8 +88,8 @@ void drawRight(bool car, const char *code) {
   // (radius 18): a full rectangle squared it off.
   tft.fillRect(kRightMid - 76, 52, 152, 160, kCard);
   tft.fillRect(kRightMid - 76, 212, 134, 19, kCard);
-  const int box = car ? 146 : 128;
-  const int x = kRightMid - box / 2, y = car ? 56 : 54;
+  const int box = 146;
+  const int x = kRightMid - box / 2, y = 56;
   tft.drawRoundRect(x, y, box, box, 10, kLine);
   if (!code[0]) {
     img(kRightMid - t_nocode_w / 2, y + box / 2 - 10, t_nocode_w, t_nocode_h, t_nocode);
@@ -98,13 +98,11 @@ void drawRight(bool car, const char *code) {
     snprintf(link, sizeof link, "https://journey.orbitshare.co/%s/%s", car ? "partner" : "visit", code);
     tft.qrcode(link, x + 8, y + 8, box - 16, 2);  // ~8 px quiet zone
   }
-  if (!car)
-    img(kRightMid - t_scan_shop_w / 2, y + box + 2, t_scan_shop_w, t_scan_shop_h, t_scan_shop);
   if (!code[0]) return;
   tft.setFont(&fonts::FreeSans9pt7b);
-  tft.setTextColor(car ? kNavy : kMuted, kCard);
+  tft.setTextColor(kNavy, kCard);
   tft.setTextDatum(lgfx::top_center);
-  tft.drawString(code, kRightMid, car ? y + box + 6 : 208);
+  tft.drawString(code, kRightMid, y + box + 6);
   tft.setTextDatum(lgfx::top_left);
 }
 

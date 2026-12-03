@@ -59,7 +59,6 @@ ITEMS = [
     text('t_partner', 'พาร์ทเนอร์', 26, PINK),
     text('t_journey', 'Journey', 26, NAVY, latin=True),
     text('t_live', 'กำลังส่งสัญญาณ', 15, TEAL),
-    text('t_scan_shop', 'สแกนเช็คอินร้านนี้', 15, NAVY),
     text('t_nocode', 'ยังไม่ได้ตั้งรหัสร้าน', 14, MUTED, bold=False),
     # The walking bunny (Codex walk-cycle sheet, see tools/walk_frames.py).
     *[(f'i_walk{i}', f, True) for i, f in enumerate(WALK)],
