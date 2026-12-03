@@ -7,6 +7,11 @@
 #include <NimBLEDevice.h>
 #include <Preferences.h>
 
+#ifndef HAS_DISPLAY
+#define HAS_DISPLAY 0
+#endif
+#include "screen.h"
+
 // The Journey app listens for this UUID only. Never change it on a deployed unit.
 static const uint8_t kUuid[16] = {0xBF, 0xCE, 0xF9, 0x34, 0x17, 0xAC, 0x43, 0x6D,
                                   0xAA, 0x93, 0x85, 0x3E, 0x92, 0x6C, 0x39, 0x84};
@@ -102,7 +107,17 @@ static void advertise() {
   adv->start();
 }
 
+static int levelIndex();
+
 static void show() {
+  ScreenState st;
+  st.car = cfg.car;
+  st.major = cfg.major;
+  st.minor = cfg.minor;
+  st.level = levelIndex() < 0 ? 0 : levelIndex();
+  st.levels = kLevelCount;
+  st.dbm = cfg.power;
+  screenShow(st);
   Serial.printf("uuid=%s major=%u minor=%u kind=%s power=%ddBm measured=%d\n", kUuidText, cfg.major,
                 cfg.minor, cfg.car ? "car" : "shop", cfg.power, measuredPower());
 }
@@ -169,6 +184,7 @@ void setup() {
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   if (LED_PIN >= 0) pinMode(LED_PIN, OUTPUT);
   led(false);
+  screenBegin();
   load();
   NimBLEDevice::init("Journey");
   advertise();
@@ -202,5 +218,6 @@ void loop() {
     blink(i + 1);
   }
   wasDown = down;
+  screenTick();
   delay(10);
 }
