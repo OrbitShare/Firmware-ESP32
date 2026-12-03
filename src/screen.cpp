@@ -3,7 +3,7 @@
 // images from tools/gen_assets.py because the display library has no Thai font.
 //
 //  ┌ พาร์ทเนอร์                 Journey ┐
-//  │  (walking bunny)    ┌──────┐       │
+//  │  (bunny scene)      ┌──────┐       │
 //  │                     │  QR  │       │
 //  │ ● กำลังส่งสัญญาณ      └──────┘       │
 //  │ ▂▃▅▆▇ -6 dBm      สแกนเช็คอินร้านนี้ │
@@ -11,6 +11,7 @@
 #if HAS_DISPLAY && !SCREEN_TEST
 #include "screen.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "cyd_panel.h"
@@ -33,10 +34,10 @@ const uint16_t kMuted = rgb(120, 130, 155);
 const uint16_t kLine = rgb(226, 232, 242);
 
 // Layout (landscape 320x240, card 8..312 x 8..232).
-#if SCREEN_CAR
-const int kWaveX = 14, kWaveY = 54, kWaveW = 146, kWaveH = 122;
-#else
+#if SCREEN_WALK
 const int kWaveX = 14, kWaveY = 56, kWaveW = 146, kWaveH = 118;
+#else
+const int kWaveX = 14, kWaveY = 54, kWaveW = 146, kWaveH = 122;
 #endif
 const int kLeftX = 22;
 const int kRightMid = 236;  // centre of the QR column
@@ -120,9 +121,12 @@ void drawPower(int level, int levels, int8_t dbm) {
   tft.printf("%d dBm", dbm);
 }
 
-#if SCREEN_CAR
-// Backup scene (env cyd-car): the bunny leans out of the van's window and
-// waves at the viewer while the van drives right along a road that never ends.
+#if !SCREEN_WALK
+// The scene matches the partner: a car gets the van, a shop (restaurant,
+// guesthouse) the counter. Both have the bunny facing the viewer, waving.
+
+// Car: the bunny leans out of the van's window and waves at the viewer
+// while the van drives right along a road that never ends.
 const uint16_t *const kCar[] = {i_car0, i_car1, i_car2, i_car3};
 const uint16_t *const kWheel[] = {i_wheel0, i_wheel1, i_wheel2, i_wheel3};
 const uint16_t kRoad = rgb(196, 202, 214);
@@ -137,7 +141,7 @@ int scroll(uint32_t now, float speed, int period, int offset) {
   return x < -period / 2 ? x + period : x;
 }
 
-void drawWave(uint32_t now) {
+void drawVan(uint32_t now) {
   const int roadTop = kWaveH - 12;
   wave.fillScreen(kCard);
   wave.startWrite();
@@ -179,6 +183,62 @@ void drawWave(uint32_t now) {
   wave.endWrite();
   wave.pushSprite(kWaveX, kWaveY);
   tft.fillCircle(kLeftX + 5, 188, 5, (now / 500) % 2 ? kTeal : kCard);
+}
+// Shop: the bunny sits behind the counter under a striped awning and waves;
+// fairy lights twinkle, the cup steams and now and then the bell dings.
+const uint16_t *const kDesk[] = {i_desk0, i_desk1, i_desk2, i_desk3};
+const uint16_t kAwning = rgb(248, 196, 208);
+const uint16_t kWall = rgb(255, 248, 240);
+const uint16_t kSteam = rgb(214, 220, 230);
+const uint16_t kGold = rgb(246, 196, 72);
+const uint16_t kMint = rgb(150, 214, 190);
+
+void drawCounter(uint32_t now) {
+  const int dx = (kWaveW - i_desk0_w) / 2, dy = kWaveH - i_desk0_h - 2;
+  wave.fillScreen(kCard);
+  wave.startWrite();
+  wave.fillRect(0, 14, kWaveW, kWaveH - 14, kWall);
+  // Awning: pink and white stripes with a scalloped edge.
+  for (int i = 0; i * 12 < kWaveW; i++) {
+    uint16_t c = i % 2 ? kCard : kAwning;
+    wave.fillRect(i * 12, 0, 12, 12, c);
+    wave.fillCircle(i * 12 + 6, 12, 6, c);
+  }
+  // Fairy lights hanging under it, twinkling in turn.
+  const uint16_t lights[] = {kPink, kGold, kMint};
+  for (int i = 0; i < 9; i++) {
+    int x = 8 + i * 16, y = 24 + (i % 2) * 3;
+    bool on = (i + now / 350) % 3 != 0;
+    wave.fillCircle(x, y, on ? 3 : 2, on ? lights[i % 3] : kLine);
+  }
+  // The bunny waves (counter drawn with it).
+  static const uint8_t kSwing[] = {0, 1, 2, 3, 2, 1};
+  keyedInto(wave, dx, dy, i_desk0_w, i_desk0_h, kDesk[kSwing[(now / 150) % 6]], false);
+  // Steam rises from the cup: three puffs, one after another.
+  for (int k = 0; k < 3; k++) {
+    float t = ((now + k * 600) % 1800) / 1800.0f;
+    if (t > 0.85f) continue;
+    int x = dx + i_cup_at[0] + (int)(2.5f * sinf(t * 9 + k));
+    int y = dy + i_cup_at[1] - 3 - (int)(t * 20);
+    wave.fillCircle(x, y, 2 + (int)(t * 2), kSteam);
+  }
+  // Ding! every few seconds: little gold lines round the bell.
+  if (now % 4000 < 500) {
+    const int bx = dx + i_bell_at[0], by = dy + i_bell_at[1] - 2;
+    wave.drawLine(bx, by - 4, bx, by - 8, kGold);
+    wave.drawLine(bx - 4, by - 2, bx - 8, by - 5, kGold);
+    wave.drawLine(bx + 4, by - 2, bx + 8, by - 5, kGold);
+  }
+  wave.endWrite();
+  wave.pushSprite(kWaveX, kWaveY);
+  tft.fillCircle(kLeftX + 5, 188, 5, (now / 500) % 2 ? kTeal : kCard);
+}
+
+void drawWave(uint32_t now) {
+  if (shown.car)
+    drawVan(now);
+  else
+    drawCounter(now);
 }
 #else
 // The bunny's little routine: walk to the middle, wave the flag, walk on
@@ -240,7 +300,7 @@ void drawWave(uint32_t now) {
   // The "live" dot blinks once a second.
   tft.fillCircle(kLeftX + 5, 188, 5, (now / 500) % 2 ? kTeal : kCard);
 }
-#endif  // SCREEN_CAR
+#endif  // !SCREEN_WALK
 
 }  // namespace
 

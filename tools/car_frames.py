@@ -43,29 +43,33 @@ def parts():
             start = None
     arches = [(g0 + g1) / 2 for g0, g1 in gaps if 0 < g0 and g1 - g0 > 8]
 
+    return van, hole, wheel, arches
+
+
+def bunny_frames(scale):
+    """The 4 waving upper-body frames scaled by `scale`, each with the x of
+    its body centre (middle of the flat bottom edge, same in every frame)."""
     sheet = _keyed('car_bunny.png')
     bunnies = [sheet.crop((x0, 0, x1, sheet.height)) for x0, x1 in _runs(sheet)]
     top = min(b.getbbox()[1] for b in bunnies)
     bottom = max(b.getbbox()[3] for b in bunnies)
-    # Body centre = middle of the flat bottom edge, the same in every frame.
-    def bottom_mid(b):
+    h = round((bottom - top) * scale)
+    out = []
+    for b in bunnies:
         al = b.getchannel('A')
         xs = [x for x in range(b.width) if al.getpixel((x, bottom - 3)) > 128]
-        return (xs[0] + xs[-1]) / 2
-    return van, hole, wheel, arches, bunnies, top, bottom, bottom_mid
+        mid = (xs[0] + xs[-1]) / 2
+        c = b.crop((0, top, b.width, bottom))
+        out.append((c.resize((round(c.width * scale), h), Image.LANCZOS), mid * scale))
+    return out
 
 
 def frames():
     """(4 van+bunny frames on one canvas, 4 wheel frames, wheel centres
     (x, y) in the van canvas)."""
-    van, hole, wheel, arches, bunnies, top, bottom, bottom_mid = parts()
-    bh = round((bottom - top) * BUNNY_SCALE)
-    scaled = []
-    for b in bunnies:
-        mid = bottom_mid(b)
-        c = b.crop((0, top, b.width, bottom))
-        c = c.resize((round(c.width * BUNNY_SCALE), bh), Image.LANCZOS)
-        scaled.append((c, mid * BUNNY_SCALE))
+    van, hole, wheel, arches = parts()
+    scaled = bunny_frames(BUNNY_SCALE)
+    bh = scaled[0][0].height
     # Canvas: room above the van for the bunny, flag included.
     by = round(hole[1] + SINK - bh)            # bunny top relative to van top
     lift = max(0, -by)
