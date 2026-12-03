@@ -121,7 +121,7 @@ void drawPower(int level, int levels, int8_t dbm) {
 }
 
 #if SCREEN_CAR
-// Backup scene (env cyd-car): the bunny pokes out of the van's sunroof and
+// Backup scene (env cyd-car): the bunny leans out of the van's window and
 // waves at the viewer while the van drives right along a road that never ends.
 const uint16_t *const kCar[] = {i_car0, i_car1, i_car2, i_car3};
 const uint16_t *const kWheel[] = {i_wheel0, i_wheel1, i_wheel2, i_wheel3};

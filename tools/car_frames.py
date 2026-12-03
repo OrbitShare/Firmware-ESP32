@@ -1,7 +1,8 @@
 """The "bunny in the van" scene (env cyd-car): assets/car_body.png is the van
-(side view, no wheels) and one wheel, assets/car_bunny.png the bunny's upper
-body facing the viewer, waving (4 frames), both on flat blue. Makes the 4 van
-frames (van + bunny standing in the sunroof) and 4 turned wheels."""
+(side view, a big open side window, no wheels) and one wheel,
+assets/car_bunny.png the bunny's upper body facing the viewer, waving
+(4 frames), both on flat blue. Makes the 4 van frames (van + bunny leaning
+out of the window) and 4 turned wheels."""
 import os
 from PIL import Image
 
@@ -9,11 +10,11 @@ from walk_frames import _keyed, _runs
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-CAR_W = 92           # van width on screen, px
-BUNNY_SCALE = 0.135  # bunny sheet px -> screen px
-# Sheet px of the van: sunroof hole centre (x, y).
-ROOF_HOLE = (555, 318)
-SINK = 7             # how far the bunny's flat bottom sits below the hole centre
+CAR_W = 116          # van width on screen, px
+BUNNY_SCALE = 0.15   # bunny sheet px -> screen px
+# Sheet px of the van: the open window's middle (x) and its sill (y).
+WINDOW = (470, 553)
+SINK = 4             # the bunny's flat bottom goes this far below the sill
 
 
 def parts():
@@ -23,7 +24,7 @@ def parts():
     wheel = body.crop((wx0, 0, wx1, body.height))
     van_bb, wheel_bb = van.getbbox(), wheel.getbbox()
     s = CAR_W / (van_bb[2] - van_bb[0])
-    hole = ((ROOF_HOLE[0] - vx0 - van_bb[0]) * s, (ROOF_HOLE[1] - van_bb[1]) * s)
+    hole = ((WINDOW[0] - vx0 - van_bb[0]) * s, (WINDOW[1] - van_bb[1]) * s)
     van = van.crop(van_bb)
     van = van.resize((CAR_W, round(van.height * s)), Image.LANCZOS)
     wheel = wheel.crop(wheel_bb)
@@ -76,8 +77,12 @@ def frames():
     for c, ax in scaled:
         f = Image.new('RGBA', (w, h), (0, 0, 0, 0))
         f.paste(van, (left, lift), van)
-        # The bunny over the van, its flat bottom inside the sunroof hole.
+        # The bunny over the van, leaning out of the window: its flat
+        # bottom goes behind the van body below the sill.
         f.paste(c, (left + round(hole[0] - ax), lift + by), c)
+        sill = round(hole[1]) - 1
+        below = van.crop((0, sill, van.width, van.height))
+        f.paste(below, (left, lift + sill), below)
         out.append(f)
     wheels = [wheel.rotate(-a, Image.BICUBIC) for a in (0, 22.5, 45, 67.5)]
     centres = [(left + ax, lift + van.height - wheel.height * 0.18) for ax in arches]
