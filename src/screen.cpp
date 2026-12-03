@@ -47,11 +47,14 @@ void img(int x, int y, int w, int h, const uint16_t *data) {
   tft.pushImage(x, y, w, h, (const lgfx::rgb565_t *)data);
 }
 
-// The walking bunny: 6 frames facing right; drawn mirrored to walk left.
+// The walking bunny: 6 walk frames and 4 flag-waving frames, all facing
+// right on one canvas (body centred); drawn mirrored to face left.
 const uint16_t *const kWalk[] = {i_walk0, i_walk1, i_walk2, i_walk3, i_walk4, i_walk5};
-const int kWalkW = i_walk0_w, kWalkH = i_walk0_h, kWalkFrames = 6;
+const uint16_t *const kFlag[] = {i_flag0, i_flag1, i_flag2, i_flag3};
+const int kWalkW = i_walk0_w, kWalkH = i_walk0_h;
 
 // Draw a frame, skipping the transparent key pixels; `flip` mirrors it.
+// Pixels outside the sprite are clipped, so the empty canvas edges may hang over.
 void walkerInto(LGFX_Sprite &s, int x0, int y0, const uint16_t *p, bool flip) {
   for (int y = 0; y < kWalkH; y++)
     for (int x = 0; x < kWalkW; x++, p++)
@@ -109,35 +112,59 @@ void drawPower(int level, int levels, int8_t dbm) {
   tft.printf("%d dBm", dbm);
 }
 
-// The bunny walks to one side, stops for a moment, turns and walks back.
+// The bunny's little routine: walk to the middle, wave the flag, walk on
+// to the edge, stop, turn round, and the same the other way.
+enum class Act { Walk, Wave, Rest };
+
 void drawWave(uint32_t now) {
-  static float x = 0;
-  static int dir = 1;            // 1 = right, -1 = left
-  static uint32_t pauseUntil = 0, last = 0;
-  static int frame = 0;
-  static uint32_t nextStep = 0;
-  const float maxX = kWaveW - kWalkW;
+  static const float kLeft = -10, kRight = kWaveW - kWalkW + 10;
+  static const float kMid = (kLeft + kRight) / 2;
+  static const float kSpeed = 0.026f;  // px per ms (~26 px a second)
+  static float x = kLeft;
+  static int dir = 1;                  // 1 = right, -1 = left
+  static Act act = Act::Walk;
+  static bool waved = false;           // waved in the middle on this pass
+  static uint32_t last = 0, until = 0, actStart = 0;
   const uint32_t dt = last ? now - last : 0;
   last = now;
-  bool walking = now >= pauseUntil;
-  if (walking) {
-    x += dir * 0.028f * dt;  // ~28 px a second
-    if (x <= 0 || x >= maxX) {
-      x = x <= 0 ? 0 : maxX;
+
+  if (act == Act::Walk) {
+    x += dir * kSpeed * dt;
+    bool pastMid = dir > 0 ? x >= kMid : x <= kMid;
+    if (!waved && pastMid) {
+      x = kMid;
+      act = Act::Wave;
+      actStart = now;
+      until = now + 2600;
+      waved = true;
+    } else if (dir > 0 ? x >= kRight : x <= kLeft) {
+      x = dir > 0 ? kRight : kLeft;
+      act = Act::Rest;
+      actStart = now;
+      until = now + 900;
+    }
+  } else if (now >= until) {
+    if (act == Act::Rest) {  // turn round at the edge
       dir = -dir;
-      pauseUntil = now + 1200;
-      frame = 0;
+      waved = false;
     }
-    if (now >= nextStep) {
-      frame = (frame + 1) % kWalkFrames;
-      nextStep = now + 110;
-    }
+    act = Act::Walk;
+    actStart = now;
   }
+
+  const uint16_t *frame;
+  if (act == Act::Walk) {
+    frame = kWalk[((now - actStart) / 110) % 6];
+  } else if (act == Act::Wave) {
+    static const uint8_t kSwing[] = {0, 1, 2, 3, 2, 1};
+    frame = kFlag[kSwing[((now - actStart) / 130) % 6]];
+  } else {
+    frame = kWalk[0];
+  }
+
   wave.fillScreen(kCard);
   wave.startWrite();
-  // Facing the way it walks; while paused it still faces the old way.
-  bool facingLeft = walking ? dir < 0 : dir > 0;
-  walkerInto(wave, (int)x, kWaveH - kWalkH - 4, kWalk[frame], facingLeft);
+  walkerInto(wave, (int)(x + 0.5f), kWaveH - kWalkH - 6, frame, dir < 0);
   wave.endWrite();
   wave.pushSprite(kWaveX, kWaveY);
   // The "live" dot blinks once a second.
