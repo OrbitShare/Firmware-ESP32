@@ -1,7 +1,8 @@
 // Journey partner beacon: an Apple iBeacon advertising the app's one UUID with
 // a major/minor per unit. The app (not this board) decides whether to notify.
 //
-// Serial (115200): show | set major N | set minor N | set power DBM | set kind shop|car | reset
+// Serial (115200): show | set major N | set minor N | set power DBM | set kind shop|car
+//                  | set code CODE (shop visit code / car code, shown as a QR) | reset
 // BOOT button: next TX power level; the LED then blinks the level number (1-5).
 #ifndef SCREEN_TEST
 #define SCREEN_TEST 0
@@ -40,6 +41,7 @@ struct Settings {
   uint16_t minor = 1;
   int8_t power = -6;   // dBm
   bool car = false;    // car units default to a short range
+  char code[17] = "";  // visit code of the shop (or the car's code): the QR on screen
 };
 
 static Settings cfg;
@@ -51,6 +53,7 @@ static void load() {
   cfg.minor = prefs.getUShort("minor", 1);
   cfg.car = prefs.getBool("car", false);
   cfg.power = prefs.getChar("power", cfg.car ? -20 : -6);
+  prefs.getString("code", cfg.code, sizeof cfg.code);
   prefs.end();
 }
 
@@ -60,6 +63,7 @@ static void save() {
   prefs.putUShort("minor", cfg.minor);
   prefs.putBool("car", cfg.car);
   prefs.putChar("power", cfg.power);
+  prefs.putString("code", cfg.code);
   prefs.end();
 }
 
@@ -121,9 +125,11 @@ static void show() {
   st.level = levelIndex() < 0 ? 0 : levelIndex();
   st.levels = kLevelCount;
   st.dbm = cfg.power;
+  strlcpy(st.code, cfg.code, sizeof st.code);
   screenShow(st);
-  Serial.printf("uuid=%s major=%u minor=%u kind=%s power=%ddBm measured=%d\n", kUuidText, cfg.major,
-                cfg.minor, cfg.car ? "car" : "shop", cfg.power, measuredPower());
+  Serial.printf("uuid=%s major=%u minor=%u kind=%s power=%ddBm measured=%d code=%s\n", kUuidText,
+                cfg.major, cfg.minor, cfg.car ? "car" : "shop", cfg.power, measuredPower(),
+                cfg.code[0] ? cfg.code : "-");
 }
 
 static int levelIndex() {
@@ -147,7 +153,7 @@ static void command(String line) {
   }
   int sp = line.indexOf(' ', 4);
   if (!line.startsWith("set ") || sp < 0) {
-    Serial.println("commands: show | set major N | set minor N | set power -20|-12|-6|0|9 | set kind shop|car | reset");
+    Serial.println("commands: show | set major N | set minor N | set power -20|-12|-6|0|9 | set kind shop|car | set code CODE | reset");
     return;
   }
   String key = line.substring(4, sp), val = line.substring(sp + 1);
@@ -174,6 +180,17 @@ static void command(String line) {
       return;
     }
     cfg.car = val == "car";
+  } else if (key == "code") {
+    // Letters and digits only (the app's links); "-" clears it.
+    val.toUpperCase();
+    if (val == "-") val = "";
+    bool ok = val.length() < sizeof cfg.code;
+    for (size_t i = 0; ok && i < val.length(); i++) ok = isalnum((unsigned char)val[i]);
+    if (!ok) {
+      Serial.println("error: code is 1-16 letters/digits, or - to clear");
+      return;
+    }
+    strlcpy(cfg.code, val.c_str(), sizeof cfg.code);
   } else {
     Serial.println("error: unknown setting");
     return;
