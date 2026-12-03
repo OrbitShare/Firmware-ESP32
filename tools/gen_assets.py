@@ -80,7 +80,6 @@ ITEMS = [
     text('t_journey', 'Journey', 26, NAVY, latin=True),
     text('t_live', 'กำลังส่งสัญญาณ', 15, TEAL),
     text('t_scan_shop', 'สแกนเช็คอินร้านนี้', 15, NAVY),
-    text('t_scan_car', 'สแกนรับแสตมป์ติดล้อ', 13, NAVY),
     text('t_nocode', 'ยังไม่ได้ตั้งรหัสร้าน', 14, MUTED, bold=False),
     *bunny_wave('i_bunny', 92),
 ]

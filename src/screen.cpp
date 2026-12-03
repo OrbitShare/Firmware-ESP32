@@ -83,9 +83,8 @@ void drawQr(bool car, const char *code) {
     // Quiet zone of ~8 px inside the box.
     tft.qrcode(link, kQrX + 8, kQrY + 8, kQrBox - 16, 2);
   }
-  if (car)
-    img(kRightMid - t_scan_car_w / 2, kQrY + kQrBox + 2, t_scan_car_w, t_scan_car_h, t_scan_car);
-  else
+  // Cars show no caption under the QR (the user's call); shops keep theirs.
+  if (!car)
     img(kRightMid - t_scan_shop_w / 2, kQrY + kQrBox + 2, t_scan_shop_w, t_scan_shop_h, t_scan_shop);
 }
 
