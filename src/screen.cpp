@@ -72,7 +72,10 @@ void drawFrame() {
 // Links are the ones the BOF prints on stickers (visitQrLink / partnerQrLink):
 // https, so a phone camera opens the app, or the store when it has no app.
 void drawRight(bool car, const char *code) {
-  tft.fillRect(kRightMid - 76, 52, 152, 178, kCard);
+  // Clear the column, but stay off the card's rounded bottom-right corner
+  // (radius 18): a full rectangle squared it off.
+  tft.fillRect(kRightMid - 76, 52, 152, 160, kCard);
+  tft.fillRect(kRightMid - 76, 212, 134, 19, kCard);
   const int box = car ? 146 : 128;
   const int x = kRightMid - box / 2, y = car ? 56 : 54;
   tft.drawRoundRect(x, y, box, box, 10, kLine);
