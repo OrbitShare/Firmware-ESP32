@@ -26,7 +26,7 @@ const uint16_t kLine = rgb(226, 232, 242);
 
 // Layout (landscape 320x240).
 const int kWaveX = 14, kWaveY = 58, kWaveW = 150, kWaveH = 150;
-const int kRightX = 172;
+const int kRightX = 168;
 
 ScreenState shown;
 bool hasShown = false;
@@ -51,7 +51,7 @@ void drawFrame() {
   tft.fillRoundRect(8, 8, 304, 224, 18, kCard);
   img(22, 12, t_brand_w, t_brand_h, t_brand);
   tft.drawFastHLine(22, 56, 276, kLine);
-  img(kRightX, 66, t_live_w, t_live_h, t_live);
+  img(kRightX + 14, 66, t_live_w, t_live_h, t_live);
   img(kRightX, 140, t_range_w, t_range_h, t_range);
   img(kRightX, 194, t_up_w, t_up_h, t_up);
 }
@@ -88,8 +88,8 @@ void drawPower(int level, int levels, int8_t dbm) {
 void drawUptime(uint32_t sec) {
   tft.setTextColor(kNavy, kCard);
   tft.setFont(&fonts::FreeSans9pt7b);
-  tft.setCursor(kRightX + t_up_w + 6, 196);
-  tft.printf("%02lu:%02lu:%02lu ", (unsigned long)(sec / 3600), (unsigned long)(sec / 60 % 60),
+  tft.setCursor(kRightX + t_up_w + 4, 196);
+  tft.printf("%02lu:%02lu:%02lu", (unsigned long)(sec / 3600), (unsigned long)(sec / 60 % 60),
              (unsigned long)(sec % 60));
 }
 
@@ -112,7 +112,7 @@ void drawWave(uint32_t now, int level, int levels) {
   wave.endWrite();
   wave.pushSprite(kWaveX, kWaveY);
   // The "live" dot blinks once a second.
-  tft.fillCircle(kRightX + t_live_w + 8, 78, 5, (now / 500) % 2 ? kTeal : kCard);
+  tft.fillCircle(kRightX + 5, 77, 5, (now / 500) % 2 ? kTeal : kCard);
 }
 
 }  // namespace

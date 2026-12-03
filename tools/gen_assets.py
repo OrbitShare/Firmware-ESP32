@@ -47,7 +47,7 @@ ITEMS = [
     text('t_brand', 'เจอนี่', 30, PINK),
     text('t_shop', 'ร้านพาร์ทเนอร์', 18, NAVY),
     text('t_car', 'รถพาร์ทเนอร์', 18, NAVY),
-    text('t_live', 'กำลังส่งสัญญาณ', 17, TEAL),
+    text('t_live', 'กำลังส่งสัญญาณ', 15, TEAL),
     text('t_range', 'ระยะสัญญาณ', 15, MUTED, bold=False),
     text('t_up', 'เปิดมาแล้ว', 15, MUTED, bold=False),
     text('t_hint', 'กดปุ่ม BOOT เพื่อปรับระยะ', 13, MUTED, bold=False),

@@ -9,12 +9,12 @@
 #ifndef CYD_INVERT
 #define CYD_INVERT 0
 #endif
-// Later CYD batches use an ST7789 panel with blue and red swapped (BGR).
+// Later CYD batches use an ST7789 panel (RGB order, no inversion).
 #ifndef CYD_ST7789
 #define CYD_ST7789 1
 #endif
 #ifndef CYD_BGR
-#define CYD_BGR 1
+#define CYD_BGR 0
 #endif
 
 class CydPanel : public lgfx::LGFX_Device {
