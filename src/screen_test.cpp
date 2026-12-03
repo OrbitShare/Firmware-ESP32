@@ -31,9 +31,9 @@ void draw() {
   tft.print("R G B");
   // The same bunny, two byte orders.
   const int y = 80;
-  tft.pushImage(10, y, i_bunny0_w, i_bunny0_h, (const lgfx::rgb565_t *)i_bunny0, (uint16_t)ASSET_KEY);
+  tft.pushImage(10, y, i_walk0_w, i_walk0_h, (const lgfx::rgb565_t *)i_walk0, (uint16_t)ASSET_KEY);
   tft.setFont(&fonts::FreeSansBold12pt7b);
-  tft.setCursor(60, y + i_bunny0_h + 4);
+  tft.setCursor(60, y + i_walk0_h + 4);
   tft.print("A");
   // A border on the very edge: all four sides must show.
   tft.drawRect(0, 0, tft.width(), tft.height(), TFT_MAGENTA);

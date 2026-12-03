@@ -3,7 +3,7 @@
 // images from tools/gen_assets.py because the display library has no Thai font.
 //
 //  ┌ พาร์ทเนอร์                 Journey ┐
-//  │  (bunny + flag)     ┌──────┐       │
+//  │  (walking bunny)    ┌──────┐       │
 //  │                     │  QR  │       │
 //  │ ● กำลังส่งสัญญาณ      └──────┘       │
 //  │ ▂▃▅▆▇ -6 dBm      สแกนเช็คอินร้านนี้ │
@@ -19,7 +19,7 @@
 namespace {
 
 CydPanel tft;
-LGFX_Sprite wave(&tft);  // the waving bunny, redrawn each frame
+LGFX_Sprite wave(&tft);  // the walking bunny, redrawn each frame
 
 constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) {
   return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
@@ -47,15 +47,15 @@ void img(int x, int y, int w, int h, const uint16_t *data) {
   tft.pushImage(x, y, w, h, (const lgfx::rgb565_t *)data);
 }
 
-// The bunny waving its flag: frames 0-3 played back and forth.
-const uint16_t *const kBunny[] = {i_bunny0, i_bunny1, i_bunny2, i_bunny3};
-const int kBunnyW = i_bunny0_w, kBunnyH = i_bunny0_h;
+// The walking bunny: 6 frames facing right; drawn mirrored to walk left.
+const uint16_t *const kWalk[] = {i_walk0, i_walk1, i_walk2, i_walk3, i_walk4, i_walk5};
+const int kWalkW = i_walk0_w, kWalkH = i_walk0_h, kWalkFrames = 6;
 
-// Draw the bunny: skip the transparent key pixels by hand.
-void bunnyInto(LGFX_Sprite &s, int x0, int y0, const uint16_t *p) {
-  for (int y = 0; y < kBunnyH; y++)
-    for (int x = 0; x < kBunnyW; x++, p++)
-      if (*p != ASSET_KEY) s.writePixel(x0 + x, y0 + y, *p);
+// Draw a frame, skipping the transparent key pixels; `flip` mirrors it.
+void walkerInto(LGFX_Sprite &s, int x0, int y0, const uint16_t *p, bool flip) {
+  for (int y = 0; y < kWalkH; y++)
+    for (int x = 0; x < kWalkW; x++, p++)
+      if (*p != ASSET_KEY) s.writePixel(x0 + (flip ? kWalkW - 1 - x : x), y0 + y, *p);
 }
 
 void drawFrame() {
@@ -109,15 +109,35 @@ void drawPower(int level, int levels, int8_t dbm) {
   tft.printf("%d dBm", dbm);
 }
 
-// The bunny waving its flag (no rings: they flickered behind it).
+// The bunny walks to one side, stops for a moment, turns and walks back.
 void drawWave(uint32_t now) {
+  static float x = 0;
+  static int dir = 1;            // 1 = right, -1 = left
+  static uint32_t pauseUntil = 0, last = 0;
+  static int frame = 0;
+  static uint32_t nextStep = 0;
+  const float maxX = kWaveW - kWalkW;
+  const uint32_t dt = last ? now - last : 0;
+  last = now;
+  bool walking = now >= pauseUntil;
+  if (walking) {
+    x += dir * 0.028f * dt;  // ~28 px a second
+    if (x <= 0 || x >= maxX) {
+      x = x <= 0 ? 0 : maxX;
+      dir = -dir;
+      pauseUntil = now + 1200;
+      frame = 0;
+    }
+    if (now >= nextStep) {
+      frame = (frame + 1) % kWalkFrames;
+      nextStep = now + 110;
+    }
+  }
   wave.fillScreen(kCard);
-  const int cx = kWaveW / 2, cy = kWaveH / 2;
-  // 0 1 2 3 2 1 0 ...: one step every 160 ms.
-  static const uint8_t kSwing[] = {0, 1, 2, 3, 2, 1};
-  const uint16_t *frame = kBunny[kSwing[(now / 160) % 6]];
   wave.startWrite();
-  bunnyInto(wave, cx - kBunnyW / 2, cy - kBunnyH / 2, frame);
+  // Facing the way it walks; while paused it still faces the old way.
+  bool facingLeft = walking ? dir < 0 : dir > 0;
+  walkerInto(wave, (int)x, kWaveH - kWalkH - 4, kWalk[frame], facingLeft);
   wave.endWrite();
   wave.pushSprite(kWaveX, kWaveY);
   // The "live" dot blinks once a second.
