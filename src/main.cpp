@@ -4,6 +4,7 @@
 // Serial (115200): show | set major N | set minor N | set power DBM | set kind shop|car
 //                  | set code CODE (shop visit code / car code, shown as a QR) | reset
 //                  | set measured DBM|auto (the signal a phone gets at 1 m)
+//                  | name begin|data HEX|end|clear (the screen's name; tools/set_name.py)
 // BOOT button: next TX power level; the LED then blinks the level number (1-5).
 #ifndef SCREEN_TEST
 #define SCREEN_TEST 0
@@ -123,8 +124,77 @@ static void advertise() {
 
 static int levelIndex();
 
+// The partner's name for the screen, one per kind. It is kept with the code it
+// was set for, so a board moved to another partner does not show the old name.
+static uint8_t nameMask[kNameBytes];
+static uint8_t nameIncoming[kNameBytes];
+static int nameGot = 0;
+static uint32_t nameVersion = 0;
+
+static const char *nameKey() { return cfg.car ? "nameC" : "nameS"; }
+static const char *nameCodeKey() { return cfg.car ? "codeC" : "codeS"; }
+
+static bool loadName() {
+  prefs.begin("beacon", true);
+  char forCode[sizeof cfg.code] = "";
+  prefs.getString(nameCodeKey(), forCode, sizeof forCode);
+  bool ok = prefs.getBytesLength(nameKey()) == kNameBytes && !strcmp(forCode, cfg.code) &&
+            prefs.getBytes(nameKey(), nameMask, kNameBytes) == kNameBytes;
+  prefs.end();
+  return ok;
+}
+
+static int hexValue(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  return -1;
+}
+
+static void show();
+
+// Answers "ok" or "error: ..." so the sender can go line by line.
+static void nameCommand(const String &arg) {
+  if (arg == "begin") {
+    nameGot = 0;
+  } else if (arg.startsWith("data ")) {
+    for (size_t i = 5; i + 1 < arg.length(); i += 2) {
+      const int hi = hexValue(arg[i]), lo = hexValue(arg[i + 1]);
+      if (hi < 0 || lo < 0 || nameGot >= kNameBytes) {
+        nameGot = 0;
+        Serial.println("error: bad name data");
+        return;
+      }
+      nameIncoming[nameGot++] = (uint8_t)(hi << 4 | lo);
+    }
+  } else if (arg == "end") {
+    if (nameGot != kNameBytes) {
+      Serial.println("error: name data incomplete");
+      return;
+    }
+    prefs.begin("beacon", false);
+    prefs.putBytes(nameKey(), nameIncoming, kNameBytes);
+    prefs.putString(nameCodeKey(), cfg.code);
+    prefs.end();
+    nameGot = 0;
+    nameVersion++;
+    show();
+  } else if (arg == "clear") {
+    prefs.begin("beacon", false);
+    prefs.remove(nameKey());
+    prefs.end();
+    nameVersion++;
+    show();
+  } else {
+    Serial.println("error: name begin|data HEX|end|clear");
+    return;
+  }
+  Serial.println("ok");
+}
+
 static void show() {
   ScreenState st;
+  st.name = loadName() ? nameMask : nullptr;
+  st.nameVersion = nameVersion;
   st.car = cfg.car;
   st.major = cfg.major;
   st.minor = cfg.minor;
@@ -150,7 +220,15 @@ static void command(String line) {
     show();
     return;
   }
+  if (line.startsWith("name ")) {
+    nameCommand(line.substring(5));
+    return;
+  }
   if (line == "reset") {
+    prefs.begin("beacon", false);
+    prefs.clear();
+    prefs.end();
+    nameVersion++;
     cfg = Settings();
     save();
     advertise();
@@ -234,7 +312,7 @@ void loop() {
     if (c == '\n' || c == '\r') {
       if (buf.length()) command(buf);
       buf = "";
-    } else if (buf.length() < 64) {
+    } else if (buf.length() < 160) {
       buf += c;
     }
   }
