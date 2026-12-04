@@ -2,11 +2,11 @@
 // 320x240). Built only when HAS_DISPLAY is set; Thai words are pre-rendered
 // images from tools/gen_assets.py because the display library has no Thai font.
 //
-//  ┌ พาร์ทเนอร์                 Journey ┐
+//  ┌ พาร์ทเนอร์ Journey           ▂▃▅▆▇ ┐
 //  │  (bunny scene)      ┌──────┐       │
 //  │                     │  QR  │       │
-//  │ ● กำลังส่งสัญญาณ      └──────┘       │
-//  │ ▂▃▅▆▇ -6 dBm        MOD13         │
+//  │ (   shop's name   ) └──────┘       │
+//  │                     MOD13          │
 //  └                                     ┘  (shops and cars alike)
 #if HAS_DISPLAY && !SCREEN_TEST
 #include "screen.h"
@@ -39,7 +39,6 @@ const int kWaveX = 14, kWaveY = 56, kWaveW = 146, kWaveH = 118;
 #else
 const int kWaveX = 14, kWaveY = 54, kWaveW = 146, kWaveH = 122;
 #endif
-const int kLeftX = 22;
 const int kRightMid = 236;  // centre of the QR column
 
 ScreenState shown;
@@ -73,10 +72,9 @@ void walkerInto(LGFX_Sprite &s, int x0, int y0, const uint16_t *p, bool flip) {
 void drawFrame() {
   tft.fillScreen(kSky);
   tft.fillRoundRect(8, 8, 304, 224, 18, kCard);
-  img(20, 10, t_partner_w, t_partner_h, t_partner);
-  img(300 - t_journey_w, 10, t_journey_w, t_journey_h, t_journey);
+  img(20, 13, t_partner_w, t_partner_h, t_partner);
+  img(20 + t_partner_w + 3, 13, t_journey_w, t_journey_h, t_journey);
   tft.drawFastHLine(20, 50, 280, kLine);
-  img(kLeftX + 14, 178, t_live_w, t_live_h, t_live);
 }
 
 // Right column: the QR in a white box, then the partner code under it, the
@@ -106,17 +104,36 @@ void drawRight(bool car, const char *code) {
   tft.setTextDatum(lgfx::top_left);
 }
 
-void drawPower(int level, int levels, int8_t dbm) {
-  tft.fillRect(kLeftX, 200, 140, 28, kCard);
-  for (int i = 0; i < levels; i++) {
-    int h = 6 + i * 4;
-    uint16_t c = i <= level ? kPink : kLine;
-    tft.fillRoundRect(kLeftX + i * 11, 224 - h, 8, h, 2, c);
+// The signal in the header's right corner: one bar per power level.
+const uint16_t *const kBars[] = {i_bars1, i_bars2, i_bars3, i_bars4, i_bars5};
+const int kBarsX = 300 - i_bars1_w, kBarsY = 18;
+
+void drawPower(int level) {
+  img(kBarsX, kBarsY, i_bars1_w, i_bars1_h, kBars[constrain(level, 0, 4)]);
+}
+
+// The ribbon under the bunny: the partner's own name, or for a unit that has
+// none yet "ร้านพาร์ทเนอร์" (shop) / its code (car).
+void drawName(bool car, const char *code, const uint8_t *name) {
+  const int x = 18, y = 182, w = 138, h = 44;
+  tft.fillRoundRect(x, y, w, h, 12, kPink);
+  if (!name && car) {
+    tft.setFont(&fonts::FreeSansBold12pt7b);
+    tft.setTextColor(kCard, kPink);
+    tft.setTextDatum(lgfx::middle_center);
+    tft.drawString(code[0] ? code : "Journey", x + w / 2, y + h / 2);
+    tft.setTextDatum(lgfx::top_left);
+    return;
   }
-  tft.setTextColor(kNavy, kCard);
-  tft.setFont(&fonts::FreeSansBold9pt7b);
-  tft.setCursor(kLeftX + levels * 11 + 8, 208);
-  tft.printf("%d dBm", dbm);
+  const uint8_t *m = name ? name : m_shop;
+  // Blend white over the ribbon's pink by each pixel's coverage.
+  for (int i = 0; i < kNameW * kNameH; i++) {
+    const int a = i % 2 ? m[i / 2] & 0x0F : m[i / 2] >> 4;
+    if (!a) continue;
+    const uint16_t c = rgb(236 + (255 - 236) * a / 15, 106 + (255 - 106) * a / 15,
+                           140 + (255 - 140) * a / 15);
+    tft.drawPixel(x + 4 + i % kNameW, y + 2 + i / kNameW, c);
+  }
 }
 
 #if !SCREEN_WALK
@@ -180,7 +197,6 @@ void drawVan(uint32_t now) {
               wheel, false);
   wave.endWrite();
   wave.pushSprite(kWaveX, kWaveY);
-  tft.fillCircle(kLeftX + 5, 188, 5, (now / 500) % 2 ? kTeal : kCard);
 }
 // Shop: the bunny sits behind the counter under a striped awning and waves;
 // fairy lights twinkle, the cup steams and now and then the bell dings.
@@ -229,7 +245,6 @@ void drawCounter(uint32_t now) {
   }
   wave.endWrite();
   wave.pushSprite(kWaveX, kWaveY);
-  tft.fillCircle(kLeftX + 5, 188, 5, (now / 500) % 2 ? kTeal : kCard);
 }
 
 void drawWave(uint32_t now) {
@@ -295,8 +310,6 @@ void drawWave(uint32_t now) {
   walkerInto(wave, (int)(x + 0.5f), kWaveH - kWalkH - 6, frame, act != Act::Wave && dir < 0);
   wave.endWrite();
   wave.pushSprite(kWaveX, kWaveY);
-  // The "live" dot blinks once a second.
-  tft.fillCircle(kLeftX + 5, 188, 5, (now / 500) % 2 ? kTeal : kCard);
 }
 #endif  // !SCREEN_WALK
 
@@ -315,7 +328,8 @@ void screenShow(const ScreenState &s) {
   bool codeChanged = !hasShown || strcmp(s.code, shown.code) != 0;
   bool qr = codeChanged || s.car != shown.car;
   if (qr) drawRight(s.car, s.code);
-  if (!hasShown || s.level != shown.level || s.dbm != shown.dbm) drawPower(s.level, s.levels, s.dbm);
+  if (!hasShown || s.level != shown.level) drawPower(s.level);
+  if (qr || s.nameVersion != shown.nameVersion) drawName(s.car, s.code, s.name);
   shown = s;
   hasShown = true;
 }

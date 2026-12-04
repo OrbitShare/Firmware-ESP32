@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from walk_frames import frames as walk_frames  # noqa: E402
 from car_frames import frames as car_frames  # noqa: E402
 from counter_frames import frames as counter_frames  # noqa: E402
+from name_mask import mask as name_mask  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 A = lambda *p: os.path.join(ROOT, 'assets', *p)
@@ -51,15 +52,39 @@ def bunny(name, size):
     return name, img, True
 
 
+SIGNAL = 0.85  # design units -> screen px
+SS = 8         # drawn this much larger, then scaled down for smooth edges
+
+
+def _small(img, w, h):
+    return img.resize((w, h), Image.LANCZOS)
+
+
+def bars(level):
+    w, h = 29, 20
+    # On the card's white: these are pushed as they are, with no see-through pixels.
+    img = Image.new('RGB', (w * SS, h * SS), CARD)
+    d = ImageDraw.Draw(img)
+    k = SIGNAL * SS
+    for i in range(5):
+        t = i / 4
+        c = (tuple(int(a + (b - a) * t) for a, b in zip((255, 178, 150), (226, 78, 140)))
+             if i < level else (236, 236, 243))
+        x0, y0, y1 = i * 7, 16 - i * 4, 22.5
+        d.rounded_rectangle([x0 * k, y0 * k, (x0 + 5) * k, y1 * k], 2.5 * k, fill=c)
+    return _small(img, w, h)
+
+
 WALK, WAVE = walk_frames(85)
 CARS, WHEELS, WHEEL_AT = car_frames()
 DESKS, CUP_AT, BELL_AT = counter_frames()
 
 ITEMS = [
-    text('t_partner', 'พาร์ทเนอร์', 26, PINK),
-    text('t_journey', 'Journey', 26, NAVY, latin=True),
-    text('t_live', 'กำลังส่งสัญญาณ', 15, TEAL),
+    text('t_partner', 'พาร์ทเนอร์', 20, PINK),
+    text('t_journey', 'Journey', 20, NAVY, latin=True),
     text('t_nocode', 'ยังไม่ได้ตั้งรหัสร้าน', 14, MUTED, bold=False),
+    # The signal in the header: five bars, one picture per power level.
+    *[(f'i_bars{n}', bars(n), False) for n in range(1, 6)],
     # The walking bunny (Codex walk-cycle sheet, see tools/walk_frames.py).
     *[(f'i_walk{i}', f, True) for i, f in enumerate(WALK)],
     *[(f'i_flag{i}', f, True) for i, f in enumerate(WAVE)],
@@ -96,6 +121,9 @@ for name, img, keyed in ITEMS:
     rows = ','.join(f'0x{v:04X}' for v in px)
     out.append(f'static const uint16_t {name}[] = {{{rows}}};')
     out.append('')
+# The name shown on a shop that has none of its own (see tools/name_mask.py).
+out.append('static const uint8_t m_shop[] = {' +
+           ','.join(str(b) for b in name_mask('ร้านพาร์ทเนอร์')) + '};')
 os.makedirs(os.path.join(ROOT, 'include'), exist_ok=True)
 open(os.path.join(ROOT, 'include', 'screen_assets.h'), 'w').write('\n'.join(out))
 print('ok', [(n, i.size) for n, i, _ in ITEMS])

@@ -39,6 +39,12 @@ set minor 1
 set power -20
 ```
 
+On a board with a screen, put the partner's name under the bunny (after `set kind` and `set code`; macOS, needs pyserial and Pillow). A long name takes two lines, `|` picks where:
+
+```sh
+python3 tools/set_name.py /dev/cu.usbserial-XXXX "ครัวยายแก้ว"
+```
+
 `set measured -59` sets the signal a phone should get at 1 m, which phones use to guess distance (`auto` = TX power − 68 dB, the default). Car units notify only when the phone guesses "near": if a phone beside the board stays quiet, lower it (e.g. −65).
 
 Settings are kept across power cuts. `reset` = back to defaults (major 1, minor 1, shop, −6 dBm).
