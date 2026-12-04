@@ -3,6 +3,7 @@
 //
 // Serial (115200): show | set major N | set minor N | set power DBM | set kind shop|car
 //                  | set code CODE (shop visit code / car code, shown as a QR) | reset
+//                  | set measured DBM|auto (the signal a phone gets at 1 m)
 // BOOT button: next TX power level; the LED then blinks the level number (1-5).
 #ifndef SCREEN_TEST
 #define SCREEN_TEST 0
@@ -40,6 +41,7 @@ struct Settings {
   uint16_t major = 1;
   uint16_t minor = 1;
   int8_t power = -6;   // dBm
+  int8_t measured = 0;  // RSSI at 1 m sent to phones; 0 = guess from power
   bool car = false;    // car units default to a short range
   char code[17] = "";  // visit code of the shop (or the car's code): the QR on screen
 };
@@ -53,6 +55,7 @@ static void load() {
   cfg.minor = prefs.getUShort("minor", 1);
   cfg.car = prefs.getBool("car", false);
   cfg.power = prefs.getChar("power", cfg.car ? -20 : -6);
+  cfg.measured = prefs.getChar("measured", 0);
   prefs.getString("code", cfg.code, sizeof cfg.code);
   prefs.end();
 }
@@ -63,6 +66,7 @@ static void save() {
   prefs.putUShort("minor", cfg.minor);
   prefs.putBool("car", cfg.car);
   prefs.putChar("power", cfg.power);
+  prefs.putChar("measured", cfg.measured);
   prefs.putString("code", cfg.code);
   prefs.end();
 }
@@ -81,9 +85,11 @@ static void blink(int times) {
   }
 }
 
-// RSSI a phone sees at 1 m; apps use it to guess distance. A rough rule for
-// small ESP32 boards: about 41 dB under the TX power.
-static int8_t measuredPower() { return (int8_t)(cfg.power - 41); }
+// RSSI a phone sees at 1 m; phones use it to guess distance, and car units only
+// notify when the guess is "near". Too strong a value makes a phone beside the
+// board look far away. The default is 68 dB under the TX power (-59 at 9 dBm);
+// `set measured` overrides it with a value read on site.
+static int8_t measuredPower() { return cfg.measured ? cfg.measured : (int8_t)(cfg.power - 68); }
 
 // Manufacturer data of an iBeacon: Apple id (0x004C, little endian), type 0x02,
 // length 0x15, UUID, major and minor (big endian), measured power.
@@ -153,7 +159,7 @@ static void command(String line) {
   }
   int sp = line.indexOf(' ', 4);
   if (!line.startsWith("set ") || sp < 0) {
-    Serial.println("commands: show | set major N | set minor N | set power -20|-12|-6|0|9 | set kind shop|car | set code CODE | reset");
+    Serial.println("commands: show | set major N | set minor N | set power -20|-12|-6|0|9 | set measured DBM|auto | set kind shop|car | set code CODE | reset");
     return;
   }
   String key = line.substring(4, sp), val = line.substring(sp + 1);
@@ -174,6 +180,13 @@ static void command(String line) {
       return;
     }
     cfg.power = (int8_t)n;
+  } else if (key == "measured") {
+    long n = val == "auto" ? 0 : val.toInt();
+    if (val != "auto" && (n < -100 || n > -20)) {
+      Serial.println("error: measured is -100 to -20, or auto");
+      return;
+    }
+    cfg.measured = (int8_t)n;
   } else if (key == "kind") {
     if (val != "shop" && val != "car") {
       Serial.println("error: kind is shop or car");
