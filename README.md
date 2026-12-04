@@ -39,6 +39,8 @@ set minor 1
 set power -20
 ```
 
+`set measured -59` sets the signal a phone should get at 1 m, which phones use to guess distance (`auto` = TX power − 68 dB, the default). Car units notify only when the phone guesses "near": if a phone beside the board stays quiet, lower it (e.g. −65).
+
 Settings are kept across power cuts. `reset` = back to defaults (major 1, minor 1, shop, −6 dBm).
 
 **BOOT button** (while running): next power level. The LED blinks 1–5 times = level −20 / −12 / −6 / 0 / +9.
